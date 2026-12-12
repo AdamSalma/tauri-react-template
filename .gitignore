@@ -1,0 +1,13 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Logs and OS or editor files
+*.log
+.DS_Store
+
+# Local environment files
+.env*

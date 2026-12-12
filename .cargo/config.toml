@@ -1,0 +1,5 @@
+[env]
+# ts-rs writes the generated TypeScript DTOs here when `npm run bindings` runs.
+TS_RS_EXPORT_DIR = { value = "app/bridge/generated", relative = true }
+# Emit i64 timestamps as TypeScript number instead of bigint.
+TS_RS_LARGE_INT = "number"

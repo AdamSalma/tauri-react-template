@@ -1,0 +1,25 @@
+[package]
+name = "tauri-template"
+version = "0.1.0"
+description = "Production-ready Tauri v2 and React desktop app template"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+
+# The lib/bin split leaves room for mobile targets later.
+[lib]
+name = "tauri_template_lib"
+
+[build-dependencies]
+tauri-build = "2.8.0"
+
+[dependencies]
+tauri = "2.13.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
