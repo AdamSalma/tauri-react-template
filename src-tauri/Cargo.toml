@@ -15,7 +15,25 @@ name = "tauri_template_lib"
 tauri-build = "2.8.0"
 
 [dependencies]
+log = "0.4.35"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 tauri = "2.13.0"
+tauri-plugin-log = "2.10.2"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-process = "2.4.0"
+thiserror = "2.0.21"
+ts-rs = "12.0.1"
+uuid = { version = "1.29.3", features = ["v7"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-window-state = "2.5.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
 
 [profile.release]
 codegen-units = 1

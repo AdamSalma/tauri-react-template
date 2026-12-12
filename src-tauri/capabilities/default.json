@@ -3,5 +3,17 @@
   "identifier": "default",
   "description": "Capabilities for the main window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "log:default",
+    "opener:default",
+    "updater:default",
+    "process:allow-restart",
+    "allow-app-info",
+    "allow-items-list",
+    "allow-items-get",
+    "allow-items-create",
+    "allow-items-update",
+    "allow-items-delete"
+  ]
 }
