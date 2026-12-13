@@ -1,0 +1,172 @@
+name: Release
+
+# Bumps the version on a release branch, tags it, opens a PR to main, builds every platform and
+# publishes the GitHub Release. Run from main only. See docs/RELEASING.md.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump applied to the current version.
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Explicit version such as 1.2.0 or 1.2.0-1. Overrides the bump when set.
+        type: string
+        required: false
+        default: ''
+      draft:
+        description: Keep the GitHub Release as a draft instead of publishing it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release_id: ${{ steps.release.outputs.release_id }}
+    steps:
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases run from main only. This run is on $GITHUB_REF."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Bump the version
+        env:
+          BUMP: ${{ inputs.bump }}
+          VERSION: ${{ inputs.version }}
+        run: node scripts/version.mjs set "${VERSION:-$BUMP}"
+
+      - name: Read the version and check the tag is free
+        id: version
+        run: |
+          VERSION=$(jq -r .version package.json)
+          TAG="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "::error::Tag $TAG already exists. Merge or close the pending release PR first."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, tag and push the release branch
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "release/$TAG"
+          git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+          git commit -m "chore(release): $TAG"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "release/$TAG" "$TAG"
+
+      # Pushes made with GITHUB_TOKEN do not trigger workflows, so CI is started by dispatch.
+      - name: Open the release PR and start CI
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh pr create --base main --head "release/$TAG" --title "chore(release): $TAG" \
+            --body "Release $TAG. Merge with a merge commit so the tag commit stays in main's history."
+          gh workflow run ci.yml --ref "release/$TAG"
+
+      # A draft is created by release ID, because tag lookups do not return drafts.
+      - name: Create the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          args=(-f "tag_name=$TAG" -f "name=$TAG" -F draft=true -F generate_release_notes=true)
+          if [[ "$VERSION" == *-* ]]; then
+            args+=(-F prerelease=true)
+          fi
+          release_id=$(gh api "repos/{owner}/{repo}/releases" "${args[@]}" --jq .id)
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build installers
+    needs: prepare
+    uses: ./.github/workflows/build-app.yml
+    with:
+      ref: ${{ needs.prepare.outputs.tag }}
+      release-id: ${{ needs.prepare.outputs.release_id }}
+      tag-name: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+    permissions:
+      contents: write
+
+  publish:
+    name: Publish release
+    needs: [prepare, build]
+    if: ${{ !inputs.draft }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The updater reads releases/latest/download/latest.json, so every platform must be in it
+      # before the release is published. A partial file would break updates for everyone.
+      - name: Check the updater manifest covers every platform
+        if: secrets.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        run: |
+          url=$(gh api "repos/{owner}/{repo}/releases/$RELEASE_ID/assets" \
+            --jq '.[] | select(.name == "latest.json") | .url')
+          if [ -z "$url" ]; then
+            echo "::error::latest.json is missing from the draft release. Recovery: re-run Build app with release-id and tag-name, or see docs/RELEASING.md."
+            exit 1
+          fi
+          gh api -H "Accept: application/octet-stream" "$url" > "$RUNNER_TEMP/latest.json"
+          for platform in darwin-aarch64 darwin-x86_64 linux-x86_64 windows-x86_64; do
+            if ! jq -e --arg p "$platform" '.platforms | has($p)' "$RUNNER_TEMP/latest.json" > /dev/null; then
+              echo "::error::latest.json has no $platform entry. Recovery: re-run the failed build job, or see docs/RELEASING.md."
+              exit 1
+            fi
+          done
+
+      - name: Publish the release
+        run: |
+          make_latest=true
+          if [[ "$VERSION" == *-* ]]; then
+            make_latest=false
+          fi
+          gh api -X PATCH "repos/{owner}/{repo}/releases/$RELEASE_ID" \
+            -F draft=false -F "make_latest=$make_latest"

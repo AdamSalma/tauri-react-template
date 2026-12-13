@@ -1,0 +1,185 @@
+name: Build app
+
+# Builds installers for every desktop platform. Runs from the Release workflow (workflow_call)
+# or by hand (workflow_dispatch). Optional signing is enabled only when its secrets exist.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build.
+        type: string
+        required: false
+        default: ''
+      release-id:
+        description: Draft release to upload to. Leave empty to upload workflow artifacts instead.
+        type: string
+        required: false
+        default: ''
+      tag-name:
+        description: Tag of the release being built.
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+          - name: Linux
+            os: ubuntu-22.04
+            args: ''
+          - name: Windows
+            os: windows-latest
+            args: ''
+          # Enable these when arm64 runners are available for this repository:
+          # - name: Linux arm64
+          #   os: ubuntu-22.04-arm
+          #   args: ''
+          # - name: Windows arm64
+          #   os: windows-11-arm
+          #   args: ''
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install Linux prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      # Updater: fail before a long build if the public key or endpoint was never filled in.
+      - name: Check the updater configuration
+        if: secrets.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        run: |
+          if grep -q "REPLACE_" src-tauri/tauri.updater.conf.json; then
+            echo "::error::src-tauri/tauri.updater.conf.json still has REPLACE_ placeholders. Set the public key and endpoint first (see docs/RELEASING.md)."
+            exit 1
+          fi
+
+      # macOS signing: the certificate is imported by the Tauri bundler from these variables.
+      - name: Export macOS signing variables
+        if: runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != ''
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+          } >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_PRIVATE_KEY" ]; then
+            # APPLE_API_KEY_PATH must be a file path, so the base64 key secret is written to disk.
+            key_path="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+            printf '%s' "$APPLE_API_PRIVATE_KEY" | base64 --decode > "$key_path"
+            {
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+              echo "APPLE_API_KEY=$APPLE_API_KEY"
+              echo "APPLE_API_KEY_PATH=$key_path"
+            } >> "$GITHUB_ENV"
+          elif [ -n "$APPLE_ID" ]; then
+            {
+              echo "APPLE_ID=$APPLE_ID"
+              echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+              echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # Windows signing (optional): Azure Artifact Signing through a signCommand overlay.
+      # The overlay is a single merged file, so it also carries the updater settings when present.
+      - name: Write the Windows signing overlay
+        id: windows-sign
+        if: runner.os == 'Windows' && secrets.AZURE_CLIENT_ID != ''
+        shell: bash
+        env:
+          UPDATER_ON: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          SIGN_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          if [ -z "$SIGN_ENDPOINT" ] || [ -z "$SIGN_ACCOUNT" ] || [ -z "$SIGN_PROFILE" ]; then
+            echo "::error::Set the AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT and AZURE_SIGNING_PROFILE variables."
+            exit 1
+          fi
+          cargo install artifact-signing-cli --locked
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const overlay = process.env.UPDATER_ON === "true"
+              ? JSON.parse(readFileSync("src-tauri/tauri.updater.conf.json", "utf8"))
+              : {};
+            const command = [
+              "artifact-signing-cli",
+              "-e", process.env.SIGN_ENDPOINT,
+              "-a", process.env.SIGN_ACCOUNT,
+              "-c", process.env.SIGN_PROFILE,
+              "-d", "\"Tauri Template\"",
+              "%1",
+            ].join(" ");
+            overlay.bundle = { ...(overlay.bundle ?? {}), windows: { signCommand: command } };
+            writeFileSync("src-tauri/tauri.ci.conf.json", JSON.stringify(overlay, null, 2));
+          '
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        with:
+          releaseId: ${{ inputs.release-id }}
+          tagName: ${{ inputs.tag-name }}
+          releaseDraft: ${{ inputs.release-id != '' }}
+          args: >-
+            ${{ matrix.args }}
+            ${{ steps.windows-sign.outcome == 'success' && '--config src-tauri/tauri.ci.conf.json' || (secrets.TAURI_SIGNING_PRIVATE_KEY != '' && '--config src-tauri/tauri.updater.conf.json') || '' }}
+          updaterJsonPreferNsis: true
+          retryAttempts: 1
+          uploadWorkflowArtifacts: ${{ inputs.release-id == '' }}
