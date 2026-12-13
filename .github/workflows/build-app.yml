@@ -27,6 +27,16 @@ on:
         type: string
         required: false
         default: ''
+      release-id:
+        description: Draft release to upload to. Leave empty to upload workflow artifacts instead.
+        type: string
+        required: false
+        default: ''
+      tag-name:
+        description: Tag of the release being built.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
