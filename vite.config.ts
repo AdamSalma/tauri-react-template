@@ -1,9 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 // Set by `tauri dev` only when the dev server must be reachable from another host.
 const host = process.env.TAURI_DEV_HOST;
+
+// package.json is the single source of truth for the version shown in the UI.
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as {
+  version: string;
+};
 
 export default defineConfig({
   plugins: [react()],
@@ -27,6 +35,9 @@ export default defineConfig({
   },
   // Expose TAURI_ENV_* variables set by the Tauri CLI, alongside VITE_* variables.
   envPrefix: ['VITE_', 'TAURI_ENV_'],
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
   build: {
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     // Vite 8 minifies with Oxc by default; esbuild is no longer bundled.

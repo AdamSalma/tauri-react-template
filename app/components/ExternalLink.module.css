@@ -1,0 +1,10 @@
+.link {
+  border-radius: var(--radius-sm);
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--color-accent-hover);
+}

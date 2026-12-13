@@ -40,6 +40,13 @@ export default defineConfig([
   // Fast Refresh rules for Vite, passed as a top-level entry as the plugin README shows.
   reactRefresh.configs.vite(),
   {
+    // Test helpers export render functions, not components, so Fast Refresh does not apply to them.
+    files: ['app/test/**/*.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
     // Native access goes through the bridge in app/bridge. Feature code must not import Tauri directly.
     files: ['**/*.{ts,tsx}'],
     ignores: ['app/bridge/**'],
