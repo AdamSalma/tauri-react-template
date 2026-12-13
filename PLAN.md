@@ -551,4 +551,14 @@ for any failure, and list anything you skipped.
 
 ## Status
 
-Planning is complete; implementation has not started. Begin with WS0.
+Implementation of WS0 to WS4 is complete on `main`. Commits: d251b2c (WS0 scaffold), 34b99a3 (WS1 native core), 8e4e920 (WS2 frontend), aa9c0ac (WS3 CI/CD), 696b95c (stop tracking generated permission files), 528eb39 (docs and `npm run build:windows`).
+
+Verified in the `tauri-env:noble` container (Ubuntu 24.04, WebKitGTK 4.1, Rust 1.100.1, Node 22.23.4):
+
+- `npm run check` passes: Prettier, cargo fmt, ESLint, clippy with `-D warnings`, typecheck, Vitest (33 tests) and `cargo test` (30 tests).
+- The committed bindings in `app/bridge/generated` match the Rust DTOs.
+- `npm run build` produces the deb, rpm and AppImage bundles.
+- `npm start` builds, launches the app and runs for three minutes without a crash.
+- The browser preview serves at http://localhost:1420.
+
+Not verified: how the native window looks, the GitHub Actions workflows (there is no remote yet), the Windows and macOS builds (`npm run build:windows` must run on Windows), the updater end to end, and code signing.
