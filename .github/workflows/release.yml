@@ -139,13 +139,15 @@ jobs:
       TAG: ${{ needs.prepare.outputs.tag }}
       RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
       VERSION: ${{ needs.prepare.outputs.version }}
+      # The secrets context cannot be used in an if condition, so the check reads this flag.
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
 
       # The updater reads releases/latest/download/latest.json, so every platform must be in it
       # before the release is published. A partial file would break updates for everyone.
       - name: Check the updater manifest covers every platform
-        if: secrets.TAURI_SIGNING_PRIVATE_KEY != ''
+        if: env.HAS_UPDATER_KEY == 'true'
         shell: bash
         run: |
           url=$(gh api "repos/{owner}/{repo}/releases/$RELEASE_ID/assets" \

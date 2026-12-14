@@ -90,6 +90,18 @@ docs/                   architecture and release guides
 5. `src-tauri/tauri.updater.conf.json`: the public key and the endpoint. See [docs/RELEASING.md](docs/RELEASING.md).
 6. `LICENSE`: the copyright holder.
 
+## Releases
+
+Releases are built by the **Release** workflow. Start it by hand from `main` with **Actions > Release > Run workflow**. [docs/RELEASING.md](docs/RELEASING.md) covers the full flow, the secrets and recovery.
+
+Auto-updates need an updater signing key. Generate it once and keep the key file out of the repository:
+
+```bash
+npm run tauri signer generate -- -w ~/.tauri/tauri-template.key
+```
+
+Copy the printed public key into `src-tauri/tauri.updater.conf.json` as `plugins.updater.pubkey`. Store the private key file and its password as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Back up both. If either is lost, you cannot sign further updates with that key. Without the secrets, the release is built without updater signing.
+
 ## Troubleshooting
 
 - **Blank window on Linux or WSLg:** try `WEBKIT_DISABLE_DMABUF_RENDERER=1 npm start`.

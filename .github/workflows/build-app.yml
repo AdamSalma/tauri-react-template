@@ -47,6 +47,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
+    # The secrets context cannot be used in an if condition, so the signing steps read these flags.
+    env:
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +100,7 @@ jobs:
 
       # Updater: fail before a long build if the public key or endpoint was never filled in.
       - name: Check the updater configuration
-        if: secrets.TAURI_SIGNING_PRIVATE_KEY != ''
+        if: env.HAS_UPDATER_KEY == 'true'
         shell: bash
         run: |
           if grep -q "REPLACE_" src-tauri/tauri.updater.conf.json; then
@@ -105,7 +110,7 @@ jobs:
 
       # macOS signing: the certificate is imported by the Tauri bundler from these variables.
       - name: Export macOS signing variables
-        if: runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != ''
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
         shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -144,7 +149,7 @@ jobs:
       # The overlay is a single merged file, so it also carries the updater settings when present.
       - name: Write the Windows signing overlay
         id: windows-sign
-        if: runner.os == 'Windows' && secrets.AZURE_CLIENT_ID != ''
+        if: runner.os == 'Windows' && env.HAS_AZURE_SIGNING == 'true'
         shell: bash
         env:
           UPDATER_ON: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
