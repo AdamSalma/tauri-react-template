@@ -11,6 +11,8 @@
   "scripts": {
     "start": "npm run dev",
     "dev": "tauri dev",
+    "setup:windows": "bash scripts/setup-windows.sh",
+    "dev:windows": "node scripts/dev-windows.mjs",
     "build": "tauri build",
     "build:debug": "tauri build --debug",
     "build:windows": "tauri build --bundles msi nsis",

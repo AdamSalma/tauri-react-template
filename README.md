@@ -33,27 +33,33 @@ npm run build      # writes installers for this OS to src-tauri/target/release/b
 
 To try the UI in a browser without Rust, run `npm run web:dev` and open http://localhost:1420. The landing page shows "Browser preview", and items are kept in memory.
 
+## Windows app from WSL2
+
+Run `npm run setup:windows -- --accept-microsoft-license` once, then `npm run dev:windows`. The app's window opens on Windows while the code, Rust and Vite stay in WSL2. See [docs/WINDOWS-DEVELOPMENT.md](docs/WINDOWS-DEVELOPMENT.md) for how it works, the Microsoft license and troubleshooting.
+
 ## Scripts
 
-| Script                                                    | What it does                                                                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `npm start`                                               | Runs `npm run dev`: the app window with hot reload                                    |
-| `npm run dev`                                             | `tauri dev`                                                                           |
-| `npm run build`                                           | `tauri build`: installers for the current OS                                          |
-| `npm run build:debug`                                     | `tauri build --debug`                                                                 |
-| `npm run build:windows`                                   | `tauri build --bundles msi nsis`: Windows MSI and NSIS installers. Run it on Windows. |
-| `npm run web:dev`                                         | Vite dev server for the browser preview                                               |
-| `npm run web:build`                                       | Typecheck and build the web bundle into `dist/`                                       |
-| `npm run check`                                           | Everything CI runs: formatting, lint, typecheck and tests                             |
-| `npm run lint`                                            | ESLint and clippy                                                                     |
-| `npm run format`                                          | Prettier and rustfmt, writing changes                                                 |
-| `npm run typecheck`                                       | `tsc -b`                                                                              |
-| `npm test`                                                | Vitest and `cargo test`                                                               |
-| `npm run bindings`                                        | Regenerates `app/bridge/generated` from the Rust DTOs                                 |
-| `npm run icons`                                           | Regenerates the app icons from `app-icon.svg`                                         |
-| `npm run version:check`                                   | Confirms package.json, Cargo.toml and Cargo.lock share one version                    |
-| `npm run version:set -- <patch\|minor\|major\|X.Y.Z[-N]>` | Sets the version in all three files                                                   |
-| `npm run doctor`                                          | `tauri info`: prints the toolchain and system details                                 |
+| Script                                                    | What it does                                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `npm start`                                               | Runs `npm run dev`: the app window with hot reload                                                                        |
+| `npm run dev`                                             | `tauri dev`                                                                                                               |
+| `npm run dev:windows`                                     | Builds for Windows (MSVC) and runs the app with its window on Windows, started from WSL2. See docs/WINDOWS-DEVELOPMENT.md |
+| `npm run setup:windows`                                   | Installs the Windows build tools (LLVM 18, cargo-xwin). Add `-- --accept-microsoft-license` to download the Microsoft SDK |
+| `npm run build`                                           | `tauri build`: installers for the current OS                                                                              |
+| `npm run build:debug`                                     | `tauri build --debug`                                                                                                     |
+| `npm run build:windows`                                   | `tauri build --bundles msi nsis`: Windows MSI and NSIS installers. Run it on Windows.                                     |
+| `npm run web:dev`                                         | Vite dev server for the browser preview                                                                                   |
+| `npm run web:build`                                       | Typecheck and build the web bundle into `dist/`                                                                           |
+| `npm run check`                                           | Everything CI runs: formatting, lint, typecheck and tests                                                                 |
+| `npm run lint`                                            | ESLint and clippy                                                                                                         |
+| `npm run format`                                          | Prettier and rustfmt, writing changes                                                                                     |
+| `npm run typecheck`                                       | `tsc -b`                                                                                                                  |
+| `npm test`                                                | Vitest and `cargo test`                                                                                                   |
+| `npm run bindings`                                        | Regenerates `app/bridge/generated` from the Rust DTOs                                                                     |
+| `npm run icons`                                           | Regenerates the app icons from `app-icon.svg`                                                                             |
+| `npm run version:check`                                   | Confirms package.json, Cargo.toml and Cargo.lock share one version                                                        |
+| `npm run version:set -- <patch\|minor\|major\|X.Y.Z[-N]>` | Sets the version in all three files                                                                                       |
+| `npm run doctor`                                          | `tauri info`: prints the toolchain and system details                                                                     |
 
 ## Project structure
 
@@ -89,10 +95,12 @@ docs/                   architecture and release guides
 - **Blank window on Linux or WSLg:** try `WEBKIT_DISABLE_DMABUF_RENDERER=1 npm start`.
 - **`webkit2gtk-4.1` not found during a build:** install the Linux packages listed above. Ubuntu 22.04 or newer is required.
 - **Rust version error:** run `rustup update stable`. The crates require Rust 1.94 or newer.
+- **Entry Point Not Found on Windows:** the app was built with the GNU target. Use `npm run dev:windows`, which builds for MSVC.
 
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the bridge, the security model, and how to add a native method.
+- [docs/WINDOWS-DEVELOPMENT.md](docs/WINDOWS-DEVELOPMENT.md): the Windows app window from WSL2, the setup script and the Microsoft license.
 - [docs/RELEASING.md](docs/RELEASING.md): the release workflow, secrets, signing, auto-updates and recovery.
 
 ## License
