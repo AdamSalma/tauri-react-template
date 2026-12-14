@@ -90,6 +90,10 @@ docs/                   architecture and release guides
 5. `src-tauri/tauri.updater.conf.json`: the public key and the endpoint. See [docs/RELEASING.md](docs/RELEASING.md).
 6. `LICENSE`: the copyright holder.
 
+## Updating a repo made from this template
+
+If you cloned this template for your own project, `scripts/sync-template.sh` merges new template commits into it. Run it on `main` with no uncommitted changes, review the merge, then push. The first run adds a `template` remote. Set `TEMPLATE_URL` to sync from a different copy of the template.
+
 ## Releases
 
 Releases are built by the **Release** workflow. Start it by hand from `main` with **Actions > Release > Run workflow**. [docs/RELEASING.md](docs/RELEASING.md) covers the full flow, the secrets and recovery.
